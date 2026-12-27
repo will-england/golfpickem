@@ -41,8 +41,8 @@ if (require.main === module) {
     } else entry = parse(fs.readFileSync(0, 'utf8'), config, golfers);
     const issues = Scoring.validateEntry(entry, byId, config);
     if (issues.length) throw new Error(issues.join('\n'));
-    const i = entries.findIndex(e => e.name === entry.name);
-    if (i >= 0) entries[i] = entry; else entries.push(entry);
+    const i = entries.findIndex(e => e.name.toLowerCase() === entry.name.toLowerCase());
+    if (i >= 0) entries[i] = { ...entry, name: entries[i].name }; else entries.push(entry);
     fs.writeFileSync(path.join(dir, 'entries.json'), '[\n' + entries.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n]\n');
     console.log(`${entry.name} saved. ${entries.length} team(s) in.`);
   } catch (e) { console.error(e.message); process.exit(1); }

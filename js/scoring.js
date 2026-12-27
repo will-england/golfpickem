@@ -31,7 +31,7 @@
   /** Which golfer fills each roster slot in a given round, after that team's swaps so far. */
   function lineup(entry, round, config) {
     const slots = [];
-    for (const s of config.slots) (entry.picks[s.id] || []).forEach(id => slots.push({ slot: s.id, golfer: id }));
+    for (const s of config.slots) ((entry.picks || {})[s.id] || []).forEach(id => slots.push({ slot: s.id, golfer: id }));
     const swaps = (entry.swaps || []).slice().sort((a, b) => a.afterRound - b.afterRound);
     for (const w of swaps) {
       if (w.afterRound >= round) break;
@@ -142,6 +142,9 @@
     return issues;
   }
 
+  /** A player who has joined but hasn't sent picks yet. */
+  const isPending = entry => !Object.values(entry.picks || {}).some(ids => ids.length);
+
   function validate(data) {
     const golferById = Object.fromEntries(data.golfers.map(g => [g.id, g]));
     const issues = [];
@@ -149,10 +152,10 @@
     for (const e of data.entries) {
       if (names.has(e.name)) issues.push(`Two teams are named ${e.name}`);
       names.add(e.name);
-      validateEntry(e, golferById, data.config).forEach(m => issues.push(`${e.name}: ${m}`));
+      if (!isPending(e)) validateEntry(e, golferById, data.config).forEach(m => issues.push(`${e.name}: ${m}`));
     }
     return issues;
   }
 
-  return { basePoints, eventPoints, lineup, standings, ranked, golferTotals, fits, validateEntry, validate };
+  return { basePoints, eventPoints, lineup, standings, ranked, golferTotals, fits, isPending, validateEntry, validate };
 });

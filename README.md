@@ -18,6 +18,8 @@ A season-long pick'em for the 2027 PGA Tour and majors. It's a static site for G
 | Each round break | `node tools/add-entry.js swap "Pat" 1 "Golfer out" "Golfer in"` (the number is the round that just ended) |
 | Every week | Nothing. Results save themselves |
 
+To list a player before their picks arrive, add `{"name": "Pat", "picks": {}, "swaps": []}` to `data/entries.json`. Their copied picks replace it when the team name matches.
+
 Then commit and push. The scripts refuse teams that break the rules, and the site shows a red banner if one gets through.
 
 Before the lock the site hides picks, but anyone who opens `data/entries.json` in a public repo can read them. To keep them secret, wait until the lock to push.

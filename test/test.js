@@ -66,6 +66,12 @@ test('copied picks read back as a valid team', () => {
   assert.strictEqual(e.name, 'Pat');
   assert.deepStrictEqual(S.validateEntry(e, byId, config), []);
 });
+test('a player with no picks yet is fine and scores nothing', () => {
+  const e = [{ name: 'Pat', picks: {}, swaps: [] }];
+  assert.ok(S.isPending(e[0]));
+  assert.deepStrictEqual(S.validate({ config, golfers, entries: e }), []);
+  assert.strictEqual(S.standings({ ...mini, entries: e })[0].total, 0);
+});
 test('bad teams are caught', () => {
   const e = parse(text, config, golfers), t2 = golfers.find(g => g.tier === 2), t1 = golfers.filter(g => g.tier === 1);
   const bad = c => S.validateEntry({ ...e, ...c }, byId, config).length > 0;

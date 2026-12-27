@@ -29,6 +29,7 @@
     D = { config, golfers, events, results, saved: results, entries, names: {}, live: {}, scores: {},
       golferById: Object.fromEntries(golfers.map(g => [g.id, g])) };
     D.issues = Scoring.validate(D);
+    if (locked()) for (const e of entries) if (Scoring.isPending(e)) D.issues.push(`${e.name}: no picks, and teams are locked`);
     recompute();
   }
 
@@ -110,9 +111,9 @@
     let html = `<section class="hero">${scene()}<div class="in"><h1>${title}</h1><p>${sub}</p>${actions}</div></section><div class="wrap over stackv">`;
 
     if (!locked()) {
-      html += `<div class="facts"><div><b>${entries.length}</b>${entries.length === 1 ? 'team' : 'teams'} in</div>
+      html += `<div class="facts"><div><b>${entries.filter(e => !Scoring.isPending(e)).length} of ${entries.length}</b>teams in</div>
         <div><b>${esc(day(D.events[0].start))}</b>first event</div><div><b>${D.events.length}</b>events, 4 rounds</div></div>`;
-      html += entries.length ? `<h2>Teams in</h2><p>${entries.map(e => esc(e.name)).join(', ')}. Picks stay hidden until the deadline.</p>` : '';
+      html += entries.length ? `<h2>Players</h2><ul class="list">${entries.map(e => `<li><div class="row two"><span class="t">${esc(e.name)}</span><span class="r">${Scoring.isPending(e) ? '<span class="soft">Waiting for picks</span>' : '<b>Picks in</b>'}</span></div></li>`).join('')}</ul><p class="small soft">Picks stay hidden until the deadline.</p>` : '';
       return html + roundsBlock() + '</div>';
     }
     if (!rows.length) return html + `<div class="note">No teams have been added yet.</div>${roundsBlock()}</div>`;
@@ -143,7 +144,7 @@
     const r = D.rows.find(x => x.name === name);
     const back = '<p><a href="#/">Back to standings</a></p>';
     if (!r) return `<div class="wrap stackv">${back}<h1>Team not found</h1></div>`;
-    if (!locked()) return `<div class="wrap stackv">${back}<h1>${esc(r.name)}</h1><p>This team is in. Picks stay hidden until ${esc(lockText())}.</p></div>`;
+    if (!locked()) return `<div class="wrap stackv">${back}<h1>${esc(r.name)}</h1><p>${Scoring.isPending(r.entry) ? 'No picks yet. They are due' : 'This team is in. Picks stay hidden until'} ${esc(lockText())}.</p></div>`;
     const place = Scoring.ranked(D.rows, 0).find(x => x.row === r);
     const slot = Object.fromEntries(D.config.slots.map(s => [s.id, s.label]));
     const order = D.config.slots.map(s => s.id);
