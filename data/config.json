@@ -1,0 +1,153 @@
+{
+  "title": "Golf Pick'em",
+  "season": 2027,
+  "lockTime": "2027-01-20T23:59:00-05:00",
+  "rankingDate": "2026-12-20",
+  "tiersFinal": false,
+  "lastUpdated": null,
+  "slots": [
+    {
+      "id": "t1",
+      "label": "Tier 1",
+      "tier": 1,
+      "count": 1,
+      "who": "World rank 1–10"
+    },
+    {
+      "id": "t2",
+      "label": "Tier 2",
+      "tier": 2,
+      "count": 2,
+      "who": "World rank 11–25"
+    },
+    {
+      "id": "t3",
+      "label": "Tier 3",
+      "tier": 3,
+      "count": 2,
+      "who": "World rank 26–50"
+    },
+    {
+      "id": "t4",
+      "label": "Tier 4",
+      "tier": 4,
+      "count": 2,
+      "who": "World rank 51–200"
+    },
+    {
+      "id": "rookie",
+      "label": "Rookie",
+      "rookie": true,
+      "count": 1,
+      "who": "Any 2027 PGA Tour rookie"
+    }
+  ],
+  "tiers": [
+    {
+      "tier": 1,
+      "max": 10
+    },
+    {
+      "tier": 2,
+      "max": 25
+    },
+    {
+      "tier": 3,
+      "max": 50
+    },
+    {
+      "tier": 4,
+      "max": 200
+    }
+  ],
+  "finishPoints": [
+    {
+      "label": "Win",
+      "top": 1,
+      "points": 100
+    },
+    {
+      "label": "2nd",
+      "top": 2,
+      "points": 60
+    },
+    {
+      "label": "3rd",
+      "top": 3,
+      "points": 40
+    },
+    {
+      "label": "4th–5th",
+      "top": 5,
+      "points": 30
+    },
+    {
+      "label": "6th–10th",
+      "top": 10,
+      "points": 20
+    },
+    {
+      "label": "11th–25th",
+      "top": 25,
+      "points": 10
+    }
+  ],
+  "madeCutPoints": 4,
+  "eventTypes": {
+    "major": {
+      "label": "Major",
+      "multiplier": 3,
+      "winBonus": 200
+    },
+    "elite": {
+      "label": "The Players, TOUR Championship",
+      "short": "Premier",
+      "multiplier": 2,
+      "winBonus": 100
+    },
+    "signature": {
+      "label": "Signature events, first two playoff events",
+      "short": "Signature",
+      "multiplier": 1.5,
+      "winBonus": 0
+    },
+    "regular": {
+      "label": "Regular events",
+      "short": "Regular",
+      "multiplier": 1,
+      "winBonus": 0
+    },
+    "alternate": {
+      "label": "Smaller event played the same week as a bigger one",
+      "short": "Alternate",
+      "multiplier": 0.5,
+      "winBonus": 0
+    }
+  },
+  "rounds": [
+    {
+      "id": 1,
+      "name": "Round 1",
+      "start": "2027-01-21",
+      "end": "2027-03-21"
+    },
+    {
+      "id": 2,
+      "name": "Round 2",
+      "start": "2027-03-25",
+      "end": "2027-05-23"
+    },
+    {
+      "id": 3,
+      "name": "Round 3",
+      "start": "2027-05-27",
+      "end": "2027-07-18"
+    },
+    {
+      "id": 4,
+      "name": "Round 4",
+      "start": "2027-07-22",
+      "end": "2027-08-29"
+    }
+  ]
+}

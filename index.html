@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Golf Pick'em 2027</title>
+  <meta name="description" content="Season-long golf pick'em for the 2027 PGA Tour and majors">
+  <meta name="theme-color" content="#0b3b2c">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b3b2c'/><path d='M12 6v20' stroke='white' stroke-width='2.4' stroke-linecap='round'/><path d='M13 6l12 4.5-12 4.5z' fill='%23ffd23f'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/">Golf Pick'em</a>
+    <nav id="nav" aria-label="Main">
+      <a href="#/" data-route="">Standings</a>
+      <a href="#/schedule" data-route="schedule">Schedule</a>
+      <a href="#/golfers" data-route="golfers">Golfers</a>
+      <a href="#/pick" data-route="pick">Make picks</a>
+      <a href="#/rules" data-route="rules">Rules</a>
+    </nav>
+  </header>
+  <div id="preview" class="preview" hidden></div>
+  <div id="issues" class="issues" hidden></div>
+  <main id="app"><p class="pad">Loading…</p></main>
+  <footer id="footer"></footer>
+  <script src="js/scoring.js?v=1"></script>
+  <script src="js/feed.js?v=1"></script>
+  <script src="js/app.js?v=1"></script>
+</body>
+</html>

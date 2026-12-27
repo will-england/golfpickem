@@ -1,0 +1,36 @@
+# Every hour, save any new final results from ESPN to data/results.json and push.
+# Run it by hand from the Actions tab with "Run workflow". It does nothing between events.
+name: Sync results
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-results
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Get results
+        id: sync
+        continue-on-error: true
+        run: node tools/sync-results.js
+      - run: node test/test.js
+      - name: Commit and push
+        run: |
+          if git diff --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -a -F "$RUNNER_TEMP/commit-msg.txt"
+          git push
+      - name: Report a feed problem
+        if: steps.sync.outcome == 'failure'
+        run: exit 1
