@@ -24,15 +24,15 @@ test('event multipliers and winner bonuses', () => {
   assert.strictEqual(p('MC', 'major'), 0);
 });
 
-// A small made-up league: one event per round, one-slot tiers swapped after Round 1.
+// A small made-up league: one event in each of two rounds, with a swap after Round 1.
 const mini = {
   config, golfers,
   events: [{ id: 'a', round: 1, type: 'regular' }, { id: 'b', round: 2, type: 'major' }],
   results: { a: { golfers: { x: '1', y: '2' } }, b: { golfers: { x: '1', y: '2' } } },
   entries: [
-    { name: 'Swapper', picks: { t1: ['x'] }, swaps: [{ afterRound: 1, out: 'x', in: 'y' }] },
-    { name: 'Keeper', picks: { t1: ['x'] } },
-    { name: 'Late', picks: { t1: ['y'] } },
+    { name: 'Swapper', picks: ['x'], swaps: [{ afterRound: 1, out: 'x', in: 'y' }] },
+    { name: 'Keeper', picks: ['x'] },
+    { name: 'Late', picks: ['y'] },
   ],
 };
 test('swaps keep earned points and start next round', () => {
@@ -54,33 +54,42 @@ test('season data is complete', () => {
   assert.strictEqual(events.filter(e => e.type === 'major').length, 4);
   assert.ok(events.every(e => config.eventTypes[e.type] && e.start <= e.end && e.start >= config.rounds[e.round - 1].start && e.end <= config.rounds[e.round - 1].end));
   assert.strictEqual(new Set(golfers.map(g => g.id)).size, golfers.length);
-  for (const s of config.slots) assert.ok(golfers.filter(g => S.fits(g, s)).length > s.count, s.label);
+  assert.ok(golfers.every(g => Number.isInteger(g.price) && g.price >= config.pricing.minPrice && g.price < config.budget));
 });
 test('saved teams are valid', () => assert.deepStrictEqual(S.validate({ config, golfers, entries: read('entries.json') }), []));
 
-const first = s => golfers.filter(g => S.fits(g, s) && !g.rookie === !s.rookie).slice(0, s.count);
-const text = ["Golf Pick'em 2027", 'Team: Pat', ...config.slots.map(s => `${s.label}: ${first(s).map(g => g.name).join(', ')}`)].join('\n');
+// One star plus seven golfers at the lowest price.
+const star = golfers.reduce((a, b) => (b.price > a.price ? b : a));
+const cheap = golfers.filter(g => g.price === config.pricing.minPrice);
+const text = ["Golf Pick'em 2027", 'Team: Pat', `Golfers: ${[star, ...cheap.slice(0, 7)].map(g => g.name).join(', ')}`, 'Spent: $1 of $200'].join('\n');
 const byId = Object.fromEntries(golfers.map(g => [g.id, g]));
 test('copied picks read back as a valid team', () => {
-  const e = parse(text, config, golfers);
+  const e = parse(text, golfers);
   assert.strictEqual(e.name, 'Pat');
   assert.deepStrictEqual(S.validateEntry(e, byId, config), []);
 });
 test('a player with no picks yet is fine and scores nothing', () => {
-  const e = [{ name: 'Pat', picks: {}, swaps: [] }];
+  const e = [{ name: 'Pat', picks: [], swaps: [] }];
   assert.ok(S.isPending(e[0]));
   assert.deepStrictEqual(S.validate({ config, golfers, entries: e }), []);
   assert.strictEqual(S.standings({ ...mini, entries: e })[0].total, 0);
 });
 test('bad teams are caught', () => {
-  const e = parse(text, config, golfers), t2 = golfers.find(g => g.tier === 2), t1 = golfers.filter(g => g.tier === 1);
+  const e = parse(text, golfers), pricey = golfers.slice().sort((a, b) => b.price - a.price);
   const bad = c => S.validateEntry({ ...e, ...c }, byId, config).length > 0;
-  assert.ok(bad({ picks: { ...e.picks, t1: [t2.id] } }), 'wrong tier');
-  assert.ok(bad({ picks: { ...e.picks, t2: [t2.id, t2.id] } }), 'same golfer twice');
-  assert.ok(bad({ picks: { ...e.picks, t2: [t2.id] } }), 'too few');
-  assert.ok(bad({ swaps: [{ afterRound: 1, out: e.picks.t1[0], in: t2.id }] }), 'swap across tiers');
-  assert.ok(bad({ swaps: [{ afterRound: 4, out: e.picks.t1[0], in: t1[1].id }] }), 'swap after the last round');
-  assert.ok(!bad({ swaps: [{ afterRound: 1, out: e.picks.t1[0], in: t1[1].id }, { afterRound: 2, out: t1[1].id, in: t1[2].id }] }), 'two legal swaps');
+  const swap = (afterRound, out, into) => ({ afterRound, out: out.id, in: into.id });
+  assert.ok(bad({ picks: pricey.slice(0, 8).map(g => g.id) }), 'over budget');
+  assert.ok(bad({ picks: [...e.picks.slice(0, 7), e.picks[0]] }), 'same golfer twice');
+  assert.ok(bad({ picks: e.picks.slice(0, 7) }), 'too few');
+  assert.ok(bad({ picks: [...e.picks.slice(0, 7), 'nobody'] }), 'unknown golfer');
+  assert.ok(bad({ swaps: [swap(4, star, cheap[8])] }), 'swap after the last round');
+  assert.ok(bad({ swaps: [swap(1, star, cheap[0])] }), 'swap for a golfer already on the team');
+  assert.ok(bad({ swaps: [swap(1, star, cheap[8]), swap(1, cheap[0], cheap[9])] }), 'two swaps at one break');
+  assert.ok(!bad({ swaps: [swap(1, star, cheap[8]), swap(2, cheap[8], star)] }), 'two legal swaps');
+  // Fill up to the budget, then try to upgrade.
+  const c = { rosterSize: 2, budget: 30, rounds: config.rounds }, b = { a: { name: 'A', price: 20 }, b: { name: 'B', price: 5 }, c: { name: 'C', price: 10 }, d: { name: 'D', price: 11 } };
+  const go = into => S.validateEntry({ picks: ['a', 'b'], swaps: [{ afterRound: 1, out: 'b', in: into }] }, b, c).length;
+  assert.deepStrictEqual([go('c'), go('d')], [0, 1], 'a swap can use unspent budget, and no more');
 });
 
 // ESPN feed, with made-up JSON in the feed's shape.

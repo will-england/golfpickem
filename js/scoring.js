@@ -28,18 +28,19 @@
     return basePoints(code, config) * t.multiplier + (code === '1' ? t.winBonus : 0);
   }
 
-  /** Which golfer fills each roster slot in a given round, after that team's swaps so far. */
-  function lineup(entry, round, config) {
-    const slots = [];
-    for (const s of config.slots) ((entry.picks || {})[s.id] || []).forEach(id => slots.push({ slot: s.id, golfer: id }));
+  /** A team's golfers in a given round, after its swaps so far. */
+  function lineup(entry, round) {
+    const team = (entry.picks || []).slice();
     const swaps = (entry.swaps || []).slice().sort((a, b) => a.afterRound - b.afterRound);
     for (const w of swaps) {
       if (w.afterRound >= round) break;
-      const s = slots.find(x => x.golfer === w.out);
-      if (s) s.golfer = w.in;
+      const i = team.indexOf(w.out);
+      if (i >= 0) team[i] = w.in;
     }
-    return slots;
+    return team;
   }
+
+  const cost = (ids, golferById) => ids.reduce((n, id) => n + (golferById[id] ? golferById[id].price : 0), 0);
 
   /** Full scoring for the league. `results` is { eventId: { golfers: { golferId: code } } }. */
   function standings(data) {
@@ -47,12 +48,11 @@
     const rounds = config.rounds.map(r => r.id);
     const rows = entries.map(entry => {
       const row = { name: entry.name, entry, total: 0, majors: 0, rounds: {}, golfers: [], events: {} };
-      const bySlot = {};
+      const byGolfer = {};
       for (const rd of rounds) {
         row.rounds[rd] = 0;
-        for (const { slot, golfer } of lineup(entry, rd, config)) {
-          const key = slot + ':' + golfer;
-          const g = bySlot[key] || (bySlot[key] = { slot, golfer, points: 0, rounds: [], events: [] });
+        for (const golfer of lineup(entry, rd)) {
+          const g = byGolfer[golfer] || (byGolfer[golfer] = { golfer, points: 0, rounds: [], events: [] });
           g.rounds.push(rd);
           for (const ev of events) {
             const res = ev.round === rd && results[ev.id];
@@ -68,7 +68,7 @@
           }
         }
       }
-      row.golfers = Object.values(bySlot);
+      row.golfers = Object.values(byGolfer);
       return row;
     });
     return rows;
@@ -107,43 +107,36 @@
     return out;
   }
 
-  const fits = (golfer, slot) => (slot.rookie ? !!golfer.rookie : golfer.tier === slot.tier);
-
   /** Problems with one team, in plain words. */
   function validateEntry(entry, golferById, config) {
     const issues = [];
     const name = id => (golferById[id] ? golferById[id].name : `golfer ${id}`);
-    const seen = new Set();
-    for (const s of config.slots) {
-      const ids = entry.picks[s.id] || [];
-      if (ids.length !== s.count) issues.push(`${s.label}: needs ${s.count}, has ${ids.length}`);
-      for (const id of ids) {
-        const g = golferById[id];
-        if (!g) { issues.push(`${s.label}: unknown golfer "${id}"`); continue; }
-        if (!fits(g, s)) issues.push(`${g.name} isn't eligible for ${s.label}`);
-        if (seen.has(id)) issues.push(`${g.name} is picked twice`);
-        seen.add(id);
-      }
-    }
+    const picks = entry.picks || [];
+    const overBudget = ids => Math.max(0, cost(ids, golferById) - config.budget);
+    if (picks.length !== config.rosterSize) issues.push(`Needs ${config.rosterSize} golfers, has ${picks.length}`);
+    picks.forEach((id, i) => {
+      if (!golferById[id]) issues.push(`Unknown golfer "${id}"`);
+      if (picks.indexOf(id) !== i) issues.push(`${name(id)} is picked twice`);
+    });
+    if (overBudget(picks)) issues.push(`Over the $${config.budget} budget by $${overBudget(picks)}`);
     const used = new Set();
-    const last = config.rounds.length;
     for (const w of (entry.swaps || []).slice().sort((a, b) => a.afterRound - b.afterRound)) {
+      const at = `Swap after Round ${w.afterRound}`;
       if (used.has(w.afterRound)) issues.push(`More than one swap after Round ${w.afterRound}`);
       used.add(w.afterRound);
-      if (!(w.afterRound >= 1 && w.afterRound < last)) { issues.push(`Swap has a bad round: ${w.afterRound}`); continue; }
-      const before = lineup(entry, w.afterRound, config);
-      const slot = before.find(x => x.golfer === w.out);
-      if (!slot) { issues.push(`Swap after Round ${w.afterRound}: ${name(w.out)} isn't on the team`); continue; }
-      if (before.some(x => x.golfer === w.in)) issues.push(`Swap after Round ${w.afterRound}: ${name(w.in)} is already on the team`);
-      const s = config.slots.find(x => x.id === slot.slot);
-      if (!golferById[w.in]) issues.push(`Swap after Round ${w.afterRound}: unknown golfer "${w.in}"`);
-      else if (!fits(golferById[w.in], s)) issues.push(`Swap after Round ${w.afterRound}: ${name(w.in)} isn't eligible for ${s.label}`);
+      if (!(w.afterRound >= 1 && w.afterRound < config.rounds.length)) { issues.push(`Swap has a bad round: ${w.afterRound}`); continue; }
+      const before = lineup(entry, w.afterRound);
+      if (!before.includes(w.out)) { issues.push(`${at}: ${name(w.out)} isn't on the team`); continue; }
+      if (before.includes(w.in)) issues.push(`${at}: ${name(w.in)} is already on the team`);
+      if (!golferById[w.in]) issues.push(`${at}: unknown golfer "${w.in}"`);
+      const over = overBudget(before.map(id => (id === w.out ? w.in : id)));
+      if (over) issues.push(`${at}: ${name(w.in)} puts the team $${over} over budget`);
     }
     return issues;
   }
 
   /** A player who has joined but hasn't sent picks yet. */
-  const isPending = entry => !Object.values(entry.picks || {}).some(ids => ids.length);
+  const isPending = entry => !(entry.picks || []).length;
 
   function validate(data) {
     const golferById = Object.fromEntries(data.golfers.map(g => [g.id, g]));
@@ -157,5 +150,5 @@
     return issues;
   }
 
-  return { basePoints, eventPoints, lineup, standings, ranked, golferTotals, fits, isPending, validateEntry, validate };
+  return { basePoints, eventPoints, lineup, standings, ranked, golferTotals, cost, isPending, validateEntry, validate };
 });

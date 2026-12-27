@@ -14,14 +14,13 @@ function find(name, golfers) {
   if (m.length !== 1) throw new Error(`No golfer named "${name}"`);
   return m[0].id;
 }
-function parse(text, config, golfers) {
-  const entry = { name: '', picks: {}, swaps: [] };
+function parse(text, golfers) {
+  const entry = { name: '', picks: [], swaps: [] };
   for (const line of text.split(/\r?\n/)) {
     const m = /^\s*([^:]+):\s*(.+?)\s*$/.exec(line);
     if (!m) continue;
     if (/^team$/i.test(m[1])) entry.name = m[2];
-    const slot = config.slots.find(s => s.label.toLowerCase() === m[1].trim().toLowerCase());
-    if (slot) entry.picks[slot.id] = m[2].split(',').map(n => find(n.trim(), golfers));
+    if (/^golfers$/i.test(m[1].trim())) entry.picks = m[2].split(',').map(n => find(n.trim(), golfers));
   }
   if (!entry.name) throw new Error('No "Team:" line');
   return entry;
@@ -38,7 +37,7 @@ if (require.main === module) {
       entry = entries.find(e => e.name === name);
       if (!entry || !into) throw new Error(entry ? 'Usage: swap "Team" <after round> "Out" "In"' : `No team named "${name}"`);
       entry = { ...entry, swaps: [...(entry.swaps || []), { afterRound: Number(after), out: find(out, golfers), in: find(into, golfers) }] };
-    } else entry = parse(fs.readFileSync(0, 'utf8'), config, golfers);
+    } else entry = parse(fs.readFileSync(0, 'utf8'), golfers);
     const issues = Scoring.validateEntry(entry, byId, config);
     if (issues.length) throw new Error(issues.join('\n'));
     const i = entries.findIndex(e => e.name.toLowerCase() === entry.name.toLowerCase());

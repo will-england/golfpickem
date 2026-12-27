@@ -1,0 +1,11 @@
+# Golfers with full 2027 PGA Tour status who made few starts in our 2026 events, so their 2026 points say little.
+# Rookies count automatically. Source: pgatour.com 2027 full-membership rankings (Dec 22, 2026).
+# Anyone else with fewer than 8 starts is priced as playing mostly majors. That includes former LIV golfers such as
+# Rahm, Hatton, Niemann and DeChambeau, reported as suspended from the PGA Tour until the end of August 2027.
+Patrick Reed
+Ben James
+Jackson Koivun
+Blades Brown
+Doc Redman
+David Ford
+Carson Young

@@ -6,7 +6,7 @@
   const PREVIEW = new URLSearchParams(location.search).has('preview');
   let D = null;
   let sortBy = 0;                                    // 0 = season total, 1-4 = that round
-  let golferView = { q: '', tier: 'all' };
+  let golferView = { q: '', sort: '' };
   let lastRoute = null;
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,7 +40,7 @@
     D.totals = Scoring.golferTotals(D);
     D.owners = {};
     const round = currentRound();
-    if (locked()) for (const e of D.entries) for (const s of Scoring.lineup(e, round, D.config)) (D.owners[s.golfer] ||= []).push(e.name);
+    if (locked()) for (const e of D.entries) for (const id of Scoring.lineup(e, round)) (D.owners[id] ||= []).push(e.name);
   }
 
   const isDone = e => !!D.saved[e.id];
@@ -96,7 +96,7 @@
     let title, sub, actions = '';
     if (!locked()) {
       const days = Math.ceil((new Date(config.lockTime) - Date.now()) / 864e5);
-      title = 'Pick eight golfers for the season';
+      title = `Eight golfers, $${config.budget} to spend`;
       sub = `Picks are due ${esc(lockText())}. That's ${days === 1 ? 'today or tomorrow' : days + ' days away'}.`;
       actions = `<div class="actions"><a class="btn" href="#/pick">Make your picks</a><a class="btn plain" href="?preview" style="color:#08281d">See a sample season</a></div>`;
     } else if (!any || !rows.length) {
@@ -146,17 +146,15 @@
     if (!r) return `<div class="wrap stackv">${back}<h1>Team not found</h1></div>`;
     if (!locked()) return `<div class="wrap stackv">${back}<h1>${esc(r.name)}</h1><p>${Scoring.isPending(r.entry) ? 'No picks yet. They are due' : 'This team is in. Picks stay hidden until'} ${esc(lockText())}.</p></div>`;
     const place = Scoring.ranked(D.rows, 0).find(x => x.row === r);
-    const slot = Object.fromEntries(D.config.slots.map(s => [s.id, s.label]));
-    const order = D.config.slots.map(s => s.id);
     const last = D.config.rounds.length;
-    const gs = r.golfers.slice().sort((a, b) => order.indexOf(a.slot) - order.indexOf(b.slot) || b.points - a.points);
+    const gs = r.golfers.slice().sort((a, b) => b.points - a.points || (golfer(b.golfer).price || 0) - (golfer(a.golfer).price || 0));
     const when = g => (g.rounds.length === last ? '' : `, Round${g.rounds.length > 1 ? 's' : ''} ${g.rounds.length > 1 ? g.rounds[0] + '–' + g.rounds[g.rounds.length - 1] : g.rounds[0]} only`);
     const evs = D.events.filter(e => r.events[e.id] !== undefined).reverse();
     return `<div class="wrap stackv">${back}<h1>${esc(r.name)}</h1>
       <div class="facts"><div><b>${place.tied ? 'T' : ''}${place.rank}</b>of ${D.rows.length}</div><div><b>${pts(r.total)}</b>points</div><div><b>${pts(r.majors)}</b>from majors</div></div>
       <div class="board"><table><thead><tr><th>Golfer</th><th class="n">Starts</th><th class="n">Best</th><th class="n">Points</th></tr></thead><tbody>
       ${gs.map(g => { const best = g.events.slice().sort((a, b) => b.points - a.points)[0];
-        return `<tr><td><a href="#/golfer/${esc(g.golfer)}"><b>${esc(golfer(g.golfer).name)}</b></a><br><span class="small soft">${esc(slot[g.slot])}${when(g)}</span></td><td class="n">${g.events.length}</td><td class="n">${best && best.points ? esc(best.code) : '–'}</td><td class="n">${pts(g.points)}</td></tr>`; }).join('')}</tbody></table></div>
+        return `<tr><td><a href="#/golfer/${esc(g.golfer)}"><b>${esc(golfer(g.golfer).name)}</b></a><br><span class="small soft">$${golfer(g.golfer).price ?? '?'}${when(g)}</span></td><td class="n">${g.events.length}</td><td class="n">${best && best.points ? esc(best.code) : '–'}</td><td class="n">${pts(g.points)}</td></tr>`; }).join('')}</tbody></table></div>
       ${(r.entry.swaps || []).length ? `<h2>Swaps</h2><ul class="list">${r.entry.swaps.map(w => `<li><div class="row"><span class="small soft">After R${w.afterRound}</span><span><b>${esc(golfer(w.in).name)}</b> in for ${esc(golfer(w.out).name)}</span></div></li>`).join('')}</ul>` : ''}
       ${evs.length ? `<h2>Event by event</h2><ul class="list">${evs.map(e => {
         const who = r.golfers.flatMap(g => g.events.filter(x => x.event === e.id && x.points).map(x => ({ g, x }))).sort((a, b) => b.x.points - a.x.points);
@@ -190,26 +188,33 @@
     const place = c => { const m = /^T?(\d+)$/.exec(c); return m ? Number(m[1]) : c.endsWith('+') ? 900 : 999; };
     const field = Object.entries(res.golfers).filter(([g]) => D.golferById[g]).map(([g, c]) => ({ g, c, p: Scoring.eventPoints(c, e.type, D.config) }))
       .sort((a, b) => place(a.c) - place(b.c) || golfer(a.g).name.localeCompare(golfer(b.g).name));
-    return html + `<h2>Golfers</h2><p class="small soft">Golfers on our tier lists who played.</p><div class="board"><table><thead><tr><th>Golfer</th><th>Finish</th><th class="n">Points</th></tr></thead><tbody>
+    return html + `<h2>Golfers</h2><p class="small soft">Golfers from our price list who played.</p><div class="board"><table><thead><tr><th>Golfer</th><th>Finish</th><th class="n">Points</th></tr></thead><tbody>
       ${field.map(x => `<tr><td><a href="#/golfer/${esc(x.g)}">${esc(golfer(x.g).name)}</a>${(D.owners[x.g] || []).length ? `<br><span class="small soft">${D.owners[x.g].map(esc).join(', ')}</span>` : ''}</td><td>${esc(D.live[id] && x.c === '1' ? 'Leading' : codeText(x.c))}</td><td class="n">${pts(x.p)}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
 
-  const groupOf = g => (g.tier ? `Tier ${g.tier}` : '') + (g.rookie ? (g.tier ? ', rookie' : 'Rookie') : '');
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/Ø/g, 'O').toLowerCase();
+  const about = g => [g.rank ? `World rank ${g.rank}` : 'Unranked', g.rookie ? 'rookie' : '', g.few ? 'mostly majors' : ''].filter(Boolean).join(', ');
   function golferTable() {
-    const { q, tier } = golferView, any = Object.keys(D.results).length > 0;
-    const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/Ø/g, 'O').toLowerCase();
-    const list = D.golfers.filter(g => (tier === 'all' || (tier === 'rookie' ? g.rookie : g.tier === Number(tier))) && plain(g.name).includes(plain(q.trim())));
-    const val = g => (any ? (D.totals[g.id] || { points: 0 }).points : g.lastPoints);
-    if (any) list.sort((a, b) => val(b) - val(a) || (a.rank || 999) - (b.rank || 999));
-    if (!list.length) return '<div class="note">No golfers match. Try a shorter name or a different tier.</div>';
-    return `<div class="board"><table><thead><tr><th class="n">Rank</th><th>Golfer</th>${locked() ? '<th class="n">Teams</th>' : ''}<th class="n">${any ? 'Starts' : `${D.config.season - 1} starts`}</th><th class="n">${any ? 'Points' : `${D.config.season - 1} pts`}</th></tr></thead><tbody>
-      ${list.map(g => `<tr><td class="n">${g.rank || '–'}</td><td><a href="#/golfer/${esc(g.id)}"><b>${esc(g.name)}</b></a><br><span class="small soft">${esc(groupOf(g))}</span></td>${locked() ? `<td class="n">${(D.owners[g.id] || []).length}</td>` : ''}<td class="n">${any ? (D.totals[g.id] || { starts: 0 }).starts : g.lastStarts}</td><td class="n">${pts(val(g))}</td></tr>`).join('')}</tbody></table></div>`;
+    const any = Object.keys(D.results).length > 0;
+    const points = g => (any ? (D.totals[g.id] || { points: 0 }).points : g.lastPoints);
+    const starts = g => (any ? (D.totals[g.id] || { starts: 0 }).starts : g.lastStarts);
+    const sort = golferView.sort || (any ? 'points' : 'price');
+    const by = { price: (a, b) => b.price - a.price, points: (a, b) => points(b) - points(a), value: (a, b) => points(b) / b.price - points(a) / a.price, name: (a, b) => a.name.localeCompare(b.name) }[sort];
+    const list = D.golfers.filter(g => plain(g.name).includes(plain(golferView.q.trim()))).sort((a, b) => by(a, b) || b.price - a.price || (a.rank || 999) - (b.rank || 999));
+    if (!list.length) return '<div class="note">No golfers match. Try a shorter name.</div>';
+    const y = any ? '' : D.config.season - 1 + ' ';
+    return `<div class="board"><table><thead><tr><th>Golfer</th>${locked() ? '<th class="n">Teams</th>' : ''}<th class="n">${y}starts</th><th class="n">${y}pts</th><th class="n">Price</th></tr></thead><tbody>
+      ${list.map(g => `<tr><td><a href="#/golfer/${esc(g.id)}"><b>${esc(g.name)}</b></a><br><span class="small soft">${esc(about(g))}</span></td>${locked() ? `<td class="n">${(D.owners[g.id] || []).length}</td>` : ''}<td class="n">${starts(g)}</td><td class="n">${pts(points(g))}</td><td class="n">$${g.price}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  const SORTS = { price: 'Price', points: 'Points', value: 'Points per $', name: 'Name' };
+  const sortOptions = now => Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${k === now ? 'selected' : ''}>By ${v[0].toLowerCase() + v.slice(1)}</option>`).join('');
+  const priceNote = () => (D.config.pricesFinal ? '' : 'Prices will be set from the January 4 world ranking, so some may still move. ');
   function viewGolfers() {
+    const any = Object.keys(D.results).length > 0;
     return `<div class="wrap stackv"><h1>Golfers</h1>
-      <p class="soft">Tiers come from the world ranking${D.config.tiersFinal ? '' : ' and will be set from the January 4 list, so a few golfers may still move'}. ${Object.keys(D.results).length ? '' : `Points show what each golfer would have scored in ${D.config.season - 1} under our rules.`}</p>
+      <p class="soft">${priceNote()}${any ? '' : `Points show what each golfer would have scored in ${D.config.season - 1} under our rules.`}</p>
       <div class="filters"><input id="gq" type="search" placeholder="Find a golfer" aria-label="Find a golfer" value="${esc(golferView.q)}">
-      <select id="gt" aria-label="Tier"><option value="all">All tiers</option>${[1, 2, 3, 4].map(t => `<option value="${t}" ${golferView.tier === String(t) ? 'selected' : ''}>Tier ${t}</option>`).join('')}<option value="rookie" ${golferView.tier === 'rookie' ? 'selected' : ''}>Rookies</option></select></div>
+      <select id="gt" aria-label="Sort by" title="Sort by">${sortOptions(golferView.sort || (any ? 'points' : 'price'))}</select></div>
       <div id="gl">${golferTable()}</div></div>`;
   }
 
@@ -217,7 +222,7 @@
     const g = golfer(id), t = D.totals[id];
     const own = D.owners[id] || [];
     return `<div class="wrap stackv"><p><a href="#/golfers">Back to golfers</a></p><h1>${esc(g.name)}</h1>
-      <p>${g.rank ? `World rank ${g.rank}, ` : ''}${esc(groupOf(g) || 'not on our tier lists')}${locked() ? `. ${own.length ? 'On ' + own.map(n => `<a href="${teamHref(n)}">${esc(n)}</a>`).join(', ') : 'Not on any team'}.` : ''}</p>
+      <p>${g.price ? `<b>$${g.price}</b>. ${esc(about(g))}` : 'Not on our price list'}${locked() ? `. ${own.length ? 'On ' + own.map(n => `<a href="${teamHref(n)}">${esc(n)}</a>`).join(', ') : 'Not on any team'}.` : ''}</p>
       ${t ? `<div class="facts"><div><b>${pts(t.points)}</b>points</div><div><b>${t.wins}</b>win${t.wins === 1 ? '' : 's'}</div><div><b>${t.top10}</b>top 10s in ${t.starts} start${t.starts === 1 ? '' : 's'}</div></div>
       <ul class="list">${t.events.slice().reverse().map(x => { const e = D.events.find(y => y.id === x.event);
         return `<li><a class="row" href="#/event/${esc(e.id)}"><span class="small soft">${esc(day(e.start))}</span><span><span class="t">${esc(e.name)}</span> ${typeTag(e.type)}<br><span class="small soft">${esc(D.live[e.id] && x.code === '1' ? 'Leading' : codeText(x.code))}</span></span><span class="r"><b>${pts(x.points)}</b></span></a></li>`; }).join('')}</ul>`
@@ -225,68 +230,64 @@
   }
 
   // ---------- Pick sheet ----------
-  const KEY = 'golfpickem-picks';
-  let picks = { name: '', picks: {} };
-  try { picks = Object.assign(picks, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* no storage */ }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(picks)); } catch (e) { /* no storage */ } };
-  const chosen = s => picks.picks[s.id] || [];
-  const allChosen = () => D.config.slots.flatMap(chosen);
-  const total = () => D.config.slots.reduce((n, s) => n + s.count, 0);
-  const ready = () => picks.name.trim() && !Scoring.validateEntry({ picks: picks.picks }, D.golferById, D.config).length;
+  const KEY = 'golfpickem-team';
+  let team = { name: '', picks: [] };
+  try { team = Object.assign(team, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { /* no storage */ }
+  let pickView = { q: '', sort: 'price', fits: false };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(team)); } catch (e) { /* no storage */ } };
+  const spent = () => Scoring.cost(team.picks, D.golferById);
+  const left = () => D.config.budget - spent();
+  const spotsLeft = () => D.config.rosterSize - team.picks.length;
+  // Most you can pay for the next golfer and still fill every other spot at the lowest price.
+  const maxNext = () => left() - (spotsLeft() - 1) * D.config.pricing.minPrice;
+  const ready = () => team.name.trim() && !Scoring.validateEntry({ picks: team.picks }, D.golferById, D.config).length;
   function pickText() {
-    return [`Golf Pick'em ${D.config.season}`, `Team: ${picks.name.trim()}`,
-      ...D.config.slots.map(s => `${s.label}: ${chosen(s).map(id => D.golferById[id].name).join(', ')}`)].join('\n');
+    return [`Golf Pick'em ${D.config.season}`, `Team: ${team.name.trim()}`, `Golfers: ${team.picks.map(id => D.golferById[id].name).join(', ')}`, `Spent: $${spent()} of $${D.config.budget}`].join('\n');
   }
-  const options = s => {
-    const mine = chosen(s), full = mine.length >= s.count, all = allChosen();
-    return D.golfers.filter(g => Scoring.fits(g, s)).map(g => {
-      const sel = mine.includes(g.id), off = !sel && ((full && s.count > 1) || (all.includes(g.id)));
-      return `<label class="opt ${sel ? 'sel' : ''} ${off ? 'off' : ''}" data-name="${esc(g.name.toLowerCase())}"><input type="${s.count > 1 ? 'checkbox' : 'radio'}" name="s-${s.id}" value="${esc(g.id)}" data-slot="${s.id}" ${sel ? 'checked' : ''} ${off ? 'disabled' : ''}>
-        <span>${esc(g.name)}</span><span class="sub">${g.rank ? 'Rank ' + g.rank : 'Unranked'}<br>${pts(g.lastPoints)} pts, ${g.lastStarts} starts</span></label>`;
+  function options() {
+    const by = { price: (a, b) => b.price - a.price, points: (a, b) => b.lastPoints - a.lastPoints, value: (a, b) => b.lastPoints / b.price - a.lastPoints / a.price, name: (a, b) => a.name.localeCompare(b.name) }[pickView.sort];
+    const can = g => spotsLeft() > 0 && g.price <= maxNext();
+    const list = D.golfers.filter(g => plain(g.name).includes(plain(pickView.q.trim())) && (!pickView.fits || team.picks.includes(g.id) || can(g))).sort((a, b) => by(a, b) || b.price - a.price || (a.rank || 999) - (b.rank || 999));
+    if (!list.length) return '<p style="padding:14px">No golfers match. Clear the search or show every price.</p>';
+    return list.map(g => {
+      const sel = team.picks.includes(g.id), off = !sel && !can(g);
+      return `<label class="opt ${sel ? 'sel' : ''} ${off ? 'off' : ''}"><input type="checkbox" data-golfer="${esc(g.id)}" ${sel ? 'checked' : ''} ${off ? 'disabled' : ''}>
+        <span>${esc(g.name)}<span class="sub">${esc(about(g))}. ${pts(g.lastPoints)} pts in ${g.lastStarts} start${g.lastStarts === 1 ? '' : 's'}</span></span><b class="price">$${g.price}</b></label>`;
     }).join('');
-  };
+  }
+  const spots = () => Array.from({ length: D.config.rosterSize }, (_, i) => {
+    const g = D.golferById[team.picks[i]];
+    return g ? `<li><span>${esc(g.name)}</span><b class="price">$${g.price}</b><button type="button" data-drop="${esc(g.id)}" aria-label="Remove ${esc(g.name)}">×</button></li>` : `<li class="soft">Spot ${i + 1}</li>`;
+  }).join('');
   function viewPick() {
     if (locked()) return `<div class="wrap stackv"><h1>Picks are closed</h1><p>Teams locked before the first event. You can make one swap at each break between rounds. See the <a href="#/rules">rules</a>.</p></div>`;
-    // Drop saved picks that no longer fit, for example after the tiers were updated.
-    for (const s of D.config.slots) picks.picks[s.id] = chosen(s).filter(id => D.golferById[id] && Scoring.fits(D.golferById[id], s));
+    team.picks = team.picks.filter(id => D.golferById[id]);
     return `<div class="wrap stackv" style="padding-bottom:0"><h1>Pick your team</h1>
-      <p>Choose ${total()} golfers by ${esc(lockText())}, then copy your picks and send them to Will.</p>
-      <div class="note small">${D.config.tiersFinal ? '' : 'Tiers will be set from the January 4 world ranking, so check your picks again after that. '}Points and starts show ${D.config.season - 1} under our rules. Some highly ranked golfers have few starts because they mostly play majors.</div>
-      ${D.config.slots.map(s => `<section class="slot" data-slot="${s.id}"><header><div><h3>${esc(s.label)}</h3><span class="small soft">${esc(s.who)}</span></div><span class="count"></span></header>
-        ${s.id === 't4' ? '<div class="find"><input type="search" id="t4q" placeholder="Find a golfer" aria-label="Find a Tier 4 golfer"></div>' : ''}<div class="opts">${options(s)}</div></section>`).join('')}</div>
+      <p>Choose ${D.config.rosterSize} golfers for $${D.config.budget} or less by ${esc(lockText())}. Then copy your picks and send them to Will.</p>
+      <ol class="spots" id="spots"></ol>
+      ${D.config.pricesFinal ? '' : `<div class="note small">${priceNote()}Check your team again after that.</div>`}
+      <div class="filters"><input id="pq" type="search" placeholder="Find a golfer" aria-label="Find a golfer" value="${esc(pickView.q)}"><select id="ps" aria-label="Sort by" title="Sort by">${sortOptions(pickView.sort)}</select></div>
+      <label class="check"><input type="checkbox" id="pf" ${pickView.fits ? 'checked' : ''}> Only show golfers I can still afford</label>
+      <p class="small soft">Points and starts are from ${D.config.season - 1}, scored under our rules. "Mostly majors" means the golfer isn't expected to play a full PGA Tour schedule.</p>
+      <div class="opts" id="opts"></div></div>
       <div class="bar"><div class="in"><div><b id="pc"></b> <span class="small" id="pm" role="status"></span></div>
-        <input id="pn" placeholder="Your name" aria-label="Your name" autocomplete="name" maxlength="30" value="${esc(picks.name)}"><button class="btn flag" id="copy" type="button">Copy picks</button></div></div>`;
+        <input id="pn" placeholder="Your name" aria-label="Your name" autocomplete="name" maxlength="30" value="${esc(team.name)}"><button class="btn flag" id="copy" type="button">Copy picks</button></div></div>`;
   }
-  function pickStatus() {
+  function pickStatus(list = true) {
     if (!$('pc')) return;
-    for (const s of D.config.slots) {
-      const el = $app.querySelector(`.slot[data-slot="${s.id}"] .count`), n = chosen(s).length;
-      el.textContent = `${n} of ${s.count}`;
-      el.classList.toggle('ok', n === s.count);
-    }
-    const n = allChosen().length;
-    $('pc').textContent = `${n} of ${total()} picked`;
-    $('pm').textContent = ready() ? 'Ready to send' : n === total() ? 'Add your name' : '';
+    if (list) { $('spots').innerHTML = spots(); $('opts').innerHTML = options(); }
+    const over = left() < 0;
+    $('pc').textContent = `${team.picks.length} of ${D.config.rosterSize}, ${over ? `$${-left()} over` : `$${left()} left`}`;
+    $('pm').textContent = over ? 'Remove a golfer to get under budget' : ready() ? 'Ready to send' : spotsLeft() ? `Up to $${maxNext()} for the next one` : 'Add your name';
     $('copy').disabled = !ready();
   }
-  function togglePick(input) {
-    const s = D.config.slots.find(x => x.id === input.dataset.slot);
-    if (s.count === 1) picks.picks[s.id] = [input.value];
-    else picks.picks[s.id] = input.checked ? [...chosen(s), input.value].slice(0, s.count) : chosen(s).filter(x => x !== input.value);
+  function togglePick(id, on) {
+    team.picks = team.picks.filter(x => x !== id);
+    if (on && spotsLeft() > 0) team.picks.push(id);
     save();
-    for (const x of D.config.slots) {   // a rookie can also sit in a tier, so refresh every list
-      const box = $app.querySelector(`.slot[data-slot="${x.id}"] .opts`), y = box.scrollTop;
-      box.innerHTML = options(x);
-      box.scrollTop = y;
-    }
-    filterT4();
     pickStatus();
-    const again = $app.querySelector(`input[data-slot="${s.id}"][value="${input.value}"]`);
+    const again = $app.querySelector(`input[data-golfer="${id}"]`);
     if (again) again.focus({ preventScroll: true });
-  }
-  function filterT4() {
-    const q = $('t4q') && $('t4q').value.trim().toLowerCase();
-    $app.querySelectorAll('.slot[data-slot="t4"] .opt').forEach(o => { o.style.display = !q || o.dataset.name.includes(q) ? '' : 'none'; });
   }
   async function copyPicks() {
     const text = pickText();
@@ -302,9 +303,11 @@
   function viewRules() {
     const c = D.config, types = Object.values(c.eventTypes), winBase = c.finishPoints[0].points;
     return `<div class="wrap stackv rules"><h1>Rules</h1>
-      <p>Pick ${total()} golfers before the season. They earn points at all ${D.events.length} events, and the highest total after the TOUR Championship wins.</p>
-      <h2>Picks</h2><div class="board"><table><thead><tr><th>Tier</th><th>Who</th><th class="n">Picks</th></tr></thead><tbody>${c.slots.map(s => `<tr><td><b>${esc(s.label)}</b></td><td>${esc(s.who)}</td><td class="n">${s.count}</td></tr>`).join('')}</tbody></table></div>
-      <ul><li>Two teams can pick the same golfer.</li><li>Tiers are set from the January 4 world ranking and stay fixed all season.</li><li>A rookie ranked inside the top 200 can fill the Rookie spot or their tier's spot, but not both.</li><li>Picks are due ${esc(lockText())}.</li></ul>
+      <p>Pick ${c.rosterSize} golfers before the season with a budget of $${c.budget}. They earn points at all ${D.events.length} events, and the highest total after the TOUR Championship wins.</p>
+      <h2>Picks</h2>
+      <ul><li>Any ${c.rosterSize} golfers from the <a href="#/golfers">price list</a> whose prices add up to $${c.budget} or less.</li><li>Two teams can pick the same golfer.</li><li>Picks are due ${esc(lockText())}.</li></ul>
+      <h2>Prices</h2><p>Each golfer's price is $1 for every ${c.pricing.pointsPerDollar} points we project them to score, with a $${c.pricing.minPrice} minimum. The projection is the average of two numbers: their ${c.season - 1} points under these rules, and what their world rank suggests.</p>
+      <ul><li>Golfers with a full 2027 schedule but few ${c.season - 1} starts, such as rookies, are priced on world rank alone.</li><li>Golfers not expected to play a full PGA Tour schedule cost less, because they have fewer chances to score.</li><li>Prices are set from the January 4 world ranking and stay fixed all season.</li></ul>
       <h2>Points</h2><div class="board"><table><thead><tr><th>Finish</th><th class="n">Points</th></tr></thead><tbody>${c.finishPoints.map(f => `<tr><td>${esc(f.label)}</td><td class="n">${f.points}</td></tr>`).join('')}<tr><td>Made the cut</td><td class="n">${c.madeCutPoints}</td></tr></tbody></table></div>
       <p>A golfer scores once per event, for their best line. Ties count as the better place, so a tie for 5th is a top 5.</p>
       <h2>Bigger events, bigger points</h2><div class="board"><table><thead><tr><th>Event</th><th class="n">Points</th><th class="n">A win</th></tr></thead><tbody>${types.map(t => `<tr><td>${esc(t.label)}</td><td class="n">×${t.multiplier}</td><td class="n">${pts(winBase * t.multiplier + t.winBonus)}</td></tr>`).join('')}</tbody></table></div>
@@ -313,7 +316,7 @@
       <h2>Four rounds</h2><p>The season splits into four rounds, like a tournament. Each round has its own winner, and all four add up to the season total. If teams tie for the season, the one with more points from majors wins.</p>
       <h2>Swaps</h2><p>You can swap one golfer at each break between rounds, so three in total. Send yours to Will before the next round's first event starts.</p>
       <ul>${c.rounds.slice(1).map(r => `<li>Before ${esc(r.name)}: by the night of ${esc(day(new Date(new Date(roundEvents(r.id)[0].start + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10), { month: 'long', day: 'numeric' }))}</li>`).join('')}</ul>
-      <ul><li>The new golfer must come from the same tier.</li><li>Points already earned stay with your team.</li><li>Unused swaps don't carry over.</li></ul></div>`;
+      <ul><li>Your team must still fit the $${c.budget} budget at the original prices. Anything you left unspent counts.</li><li>Points already earned stay with your team.</li><li>Unused swaps don't carry over.</li></ul></div>`;
   }
 
   // ---------- Routing ----------
@@ -329,18 +332,22 @@
   window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
   $app.addEventListener('click', e => {
     const sort = e.target.closest('[data-sort]'), to = e.target.closest('[data-to]');
+    const drop = e.target.closest('[data-drop]');
+    if (drop) togglePick(drop.dataset.drop, false);
     if (sort) { sortBy = Number(sort.dataset.sort); render(); $app.querySelector(`[data-sort="${sortBy}"]`).focus({ preventScroll: true }); }
     if (to) setTimeout(() => { const el = $(to.dataset.to); if (el) el.scrollIntoView(); }, 0);
     if (e.target.id === 'copy') copyPicks();
   });
   $app.addEventListener('change', e => {
-    if (e.target.dataset.slot) togglePick(e.target);
-    if (e.target.id === 'gt') { golferView.tier = e.target.value; $('gl').innerHTML = golferTable(); }
+    if (e.target.dataset.golfer) togglePick(e.target.dataset.golfer, e.target.checked);
+    if (e.target.id === 'ps') { pickView.sort = e.target.value; pickStatus(); }
+    if (e.target.id === 'pf') { pickView.fits = e.target.checked; pickStatus(); }
+    if (e.target.id === 'gt') { golferView.sort = e.target.value; $('gl').innerHTML = golferTable(); }
   });
   $app.addEventListener('input', e => {
     if (e.target.id === 'gq') { golferView.q = e.target.value; $('gl').innerHTML = golferTable(); }
-    if (e.target.id === 'pn') { picks.name = e.target.value; save(); pickStatus(); }
-    if (e.target.id === 't4q') filterT4();
+    if (e.target.id === 'pn') { team.name = e.target.value; save(); pickStatus(false); }
+    if (e.target.id === 'pq') { pickView.q = e.target.value; pickStatus(); }
   });
 
   load().then(() => {

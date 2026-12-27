@@ -3,63 +3,14 @@
   "season": 2027,
   "lockTime": "2027-01-20T23:59:00-05:00",
   "rankingDate": "2026-12-20",
-  "tiersFinal": false,
+  "pricesFinal": false,
   "lastUpdated": null,
-  "slots": [
-    {
-      "id": "t1",
-      "label": "Tier 1",
-      "tier": 1,
-      "count": 1,
-      "who": "World rank 1–10"
-    },
-    {
-      "id": "t2",
-      "label": "Tier 2",
-      "tier": 2,
-      "count": 2,
-      "who": "World rank 11–25"
-    },
-    {
-      "id": "t3",
-      "label": "Tier 3",
-      "tier": 3,
-      "count": 2,
-      "who": "World rank 26–50"
-    },
-    {
-      "id": "t4",
-      "label": "Tier 4",
-      "tier": 4,
-      "count": 2,
-      "who": "World rank 51–200"
-    },
-    {
-      "id": "rookie",
-      "label": "Rookie",
-      "rookie": true,
-      "count": 1,
-      "who": "Any 2027 PGA Tour rookie"
-    }
-  ],
-  "tiers": [
-    {
-      "tier": 1,
-      "max": 10
-    },
-    {
-      "tier": 2,
-      "max": 25
-    },
-    {
-      "tier": 3,
-      "max": 50
-    },
-    {
-      "tier": 4,
-      "max": 200
-    }
-  ],
+  "rosterSize": 8,
+  "budget": 200,
+  "pricing": {
+    "pointsPerDollar": 20,
+    "minPrice": 5
+  },
   "finishPoints": [
     {
       "label": "Win",
